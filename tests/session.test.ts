@@ -8,3 +8,11 @@ it('practice ends after its chosen event, rejects out-of-order completion',()=>{
 it('round trips validated records without touching other keys',()=>{const values=new Map<string,string>([['other-project','precious save']]);const storage:StoragePort={getItem:k=>values.get(k)??null,setItem:(k,v)=>{values.set(k,v);}};const save=freshSave();save.records.surf=1234;save.bestMeet=12;expect(writeSave(storage,save)).toBe(true);expect(loadSave(storage)).toEqual(save);expect(values.get('other-project')).toBe('precious save');expect([...values.keys()]).toEqual(['other-project',SAVE_KEY]);});
 it('rejects corrupted, wrong-version, nonfinite and untrusted saves',()=>{for(const raw of ['oops','null','{"version":2}','[]'])expect(loadSave({getItem:()=>raw,setItem:()=>{}})).toEqual(freshSave());const r=loadSave({getItem:()=>'{"version":1,"records":{"pipe":-1,"surf":1e99,"bag":100.8,"x":99},"bestMeet":31,"sound":"yes"}',setItem:()=>{}});expect(r.records).toEqual({bag:100});expect(r.bestMeet).toBe(0);expect(r.sound).toBe(false);});
 it('storage denial is recoverable',()=>{const denied:StoragePort={getItem:()=>{throw Error('denied');},setItem:()=>{throw Error('quota');}};expect(loadSave(denied)).toEqual(freshSave());expect(writeSave(denied,freshSave())).toBe(false);});
+it('a settings-only save keeps sound, and a completed meet retains the final event as its terminal current event',()=>{
+ const loaded=loadSave({getItem:()=>JSON.stringify({version:1,sound:true}),setItem:()=>{}});
+ expect(loaded).toEqual({...freshSave(),sound:true});
+ const meet=new Meet('competition');
+ for(const sport of SPORTS)meet.complete(sport.id,0,0);
+ expect(meet.done).toBe(true);
+ expect(meet.current).toBe('disc');
+});

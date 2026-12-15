@@ -38,3 +38,78 @@ describe('flying disc',()=>{
 describe('event lifecycle',()=>{
  for(const s of SPORTS)it(`${s.id} has a finite timer and freezes after completion`,()=>{const r=createRun(s.id);advance(r,s.duration+2);expect(r.done).toBe(true);const time=r.time,score=r.score;advance(r,5);expect(r.time).toBe(time);expect(r.score).toBe(score);});
 });
+
+describe('edge behavior and coaching cues',()=>{
+ it('missed handplants cause only one fall during cooldown, and momentum marks both trick windows',()=>{
+  const r=new Pipe();
+  r.energy=.95;r.phase=Math.PI/2;
+  expect(r.status).toContain('LIP WINDOW');
+  r.energy=1.11;
+  expect(r.status).toContain('AIR WINDOW');
+  r.phase=0;
+  r.step(1/60,input([],['KeyX']));
+  expect(r.falls).toBe(1);
+  r.bail('extra contact in same fall');
+  r.step(1/60,input([],['KeyX']));
+  expect(r.falls).toBe(1);
+  expect(r.plant).toBe(-1);
+ });
+ it('turning the bag changes the displayed facing and a boundary rebound stays playable',()=>{
+  const r=new Bag();r.y=250;r.x=880;r.vx=35;
+  r.step(1/60,input([],['ArrowDown']));
+  expect(r.status).toContain('back facing');
+  expect(r.vx).toBe(-35);
+  const edge=r.x;r.step(1/60,idle);
+  expect(r.x).toBeLessThan(edge);
+ });
+ it('labels the curl and air and awards the higher cutback bonus near the curl',()=>{
+  const near=new Surf(),open=new Surf();
+  near.x=230;
+  expect(near.status).toContain('NEAR THE CURL');
+  expect(open.status).toContain('OPEN FACE');
+  near.carve=open.carve=.65;
+  near.step(1/60,input(['ArrowRight']));open.step(1/60,input(['ArrowRight']));
+  expect(near.score-open.score).toBe(90);
+  near.depth=.07;near.heading=-.5;
+  near.step(1/60,idle);
+  expect(near.status).toContain('AIR');
+  open.x=148;open.step(1/60,idle);
+  expect(open.message).toBe('Caught by the curl');
+ });
+ it('shows squat and jump distinctly, while a plain level BMX landing earns the smaller bonus',()=>{
+  const skate=new Skate();skate.step(1/60,input(['Space']));
+  expect(skate.status).toContain('SQUAT');
+  skate.step(1/60,input([],[],['Space']));
+  expect(skate.status).toContain('JUMP');
+  const bike=new BMX();bike.height=1;bike.vy=-1;
+  bike.step(.1,idle);expect(bike.score).toBe(60);
+  expect(bike.message).toContain('level landing');
+ });
+ it('coaches the disc through both meters, marks the next throw, and moves the catcher both ways',()=>{
+  const disc=new Disc();
+  expect(disc.status).toContain('SPACE TO BEGIN');
+  disc.step(1/60,input([],['Space']));expect(disc.status).toContain('POWER');
+  disc.step(1/60,idle);expect(disc.stage).toBe('backswing');
+  disc.step(1/60,input([],['Space']));expect(disc.status).toContain('RELEASE');
+  disc.step(1/60,idle);expect(disc.stage).toBe('release');
+  disc.step(1/60,input([],['Space']));expect(disc.status).toContain('CHASE');
+  const original=disc.catcher;disc.step(1/60,input(['ArrowRight']));
+  expect(disc.catcher).toBeGreaterThan(original);
+  disc.step(.1,input(['ArrowLeft']));expect(disc.catcher).toBeLessThan(original);
+  advance(disc,3.3);expect(disc.status).toContain('NEXT THROW');
+ });
+});
+
+it('a nearly level BMX ramp landing can earn the intermediate rotation bonus on fixed steps',()=>{
+ const bike=new BMX();
+ bike.distance=649;bike.nextRock=920;
+ bike.step(1/60,idle);
+ expect(bike.height).toBeGreaterThan(0);
+ for(let i=0;i<14;i++)bike.step(1/60,input(['ArrowDown']));
+ for(let i=0;i<6;i++)bike.step(1/60,input(['ArrowUp']));
+ expect(bike.angle).toBeCloseTo(.6,8);
+ for(let i=0;i<200&&bike.height>0;i++)bike.step(1/60,idle);
+ expect(bike.height).toBe(0);
+ expect(bike.falls).toBe(0);
+ expect(bike.score).toBe(150);
+});
